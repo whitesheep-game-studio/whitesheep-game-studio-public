@@ -11,6 +11,9 @@
 - Never add secrets, `pull_request_target`, blanket secret inheritance, automatic merge or store publication.
 - Caller source runs with read-only permissions and no privileged credentials. Private cross-repo dependencies
   require a separately reviewed least-privilege auth design; never inject credentials into fork code.
+- Only exception (OWNER approved 2026-12-07): `reusable-flutter.yml` accepts the optional
+  `flutter-shared-deploy-key`, a read-only deploy key on `flutter-shared`, for the dependency install step
+  alone. Do not widen it without a new review and approval. See README "Private flutter-shared dependency".
 - Reusable workflow refs and helper checkout refs must point to the same tested full SHA.
 - Report local tests, actual Actions, platform builds and publication status separately. If central publication
   or access is blocked, report the concrete error and retain a reviewable PR without claiming activation.
