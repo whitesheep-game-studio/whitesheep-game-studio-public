@@ -1,132 +1,58 @@
-# WhiteSheep common CI foundation
+# whitesheep-game-studio-public
 
-Reusable Flutter, Godot, static web and Python CLI verification for
-`whitesheep-game-studio/whitesheep-game-studio-public`. This public repository contains
-generic automation, fixtures and configuration examples. Product code, private game data
-and credentials belong in their own repositories. Product adoption requires a tested
-workflow commit and real platform pilots; helper unit tests alone do not verify game builds.
+WhiteSheep Game Studio의 공통 CI 기반이다. Flutter, Godot, 정적 웹, Python CLI 프로젝트가 같은 검증을 불러 쓰도록 재사용 워크플로와 보조 스크립트를 둔다. 공개 저장소이므로 범용 자동화, 예시, 설정만 있고, 제품 코드, 비공개 게임 데이터, 인증 정보는 두지 않는다.
 
-The repository name `.github` is only required for organization starter templates.
-Reusable workflows themselves can live in another repository's `.github/workflows/`.
-This public repository lets both public and private projects call the same workflow.
-No existing private repository needs to be made public.
+## 기술 스택
 
-## Contract and profiles
-
-Each caller adds `.ci/project.yml`; see `examples/`. Required common fields:
-
-- `version: 1`, `stack`, `directory`, `kind: application|library|tool`, `build`.
-- `data.commands`: existing data validators, or `data.reason` for no additional product data.
-- `i18n`: actual resources for applications; a justified `format: none` for tools/libraries without UI.
-- `dependencies`: resolved lockfiles, or a justified dependency-free Godot/Python profile.
-- `checks`: existing commands for Godot, web and Python; preserve their assertions and coverage.
-
-| Profile | Required checks | Build |
+| 구분 | 기술 | 쓰는 곳 |
 |---|---|---|
-| Flutter | exact .fvmrc, frozen pub, Dart format, analyze, test, data, ARB, OSV | Android debug for apps; none for libraries |
-| Godot | .godot-version 4.6.3 or 4.7.2, SHA-512 engine/templates, existing import/parser/scene/boot checks, data, CSV/PO | unsigned Windows debug, actual preset and nonempty exe |
-| Web | Node 26.13.1 LTS, npm ci, explicit existing build/lint/format/unit/browser/axe/HTML/Lighthouse commands, data, exported JSON locale dictionaries, OSV | existing static build; deployment stays in caller |
-| Python | Python 3.15.2, Ruff E4/E7/E9/F, pinned requirements, existing tests/data, optional applicable locales, OSV | none for current CLI tools |
+| 엔진·언어 | Python, YAML | 보조 스크립트, 워크플로와 프로젝트 계약 |
+| 주요 패키지 | PyYAML, polib | 계약과 워크플로 읽기, PO 번역 파일 검사 |
+| 서버·외부 서비스 | OSV API | 의존성 취약점 조회 |
+| 도구 | GitHub Actions, Ruff, actionlint | 재사용 워크플로, 린트, 워크플로 문법 검사 |
 
-Current profiles do **not** implement iOS/macOS/Flutter desktop, Godot Android,
-FastAPI/PostgreSQL/Docker or an all-platform tag release pipeline. Add a profile only
-after actual project requirements and pilot validation. `prepare_release.py` prepares
-local SHA-256 checksums/notes for existing artifacts; it publishes nothing.
+버전은 `requirements.txt`, `requirements-dev.txt`, `toolchain/`에 있다.
 
-Applications with missing locale resources or export/build configuration fail preflight.
-Existing applications need actual UI-connected resource migration before adopting this contract.
-Do not add fictitious resources simply to satisfy the validator.
+## 구성
 
-## Locale format support
+| 경로 | 내용 |
+|---|---|
+| `.github/workflows/` | 스택별 재사용 워크플로(`reusable-flutter.yml`, `reusable-godot.yml`, `reusable-web.yml`, `reusable-python.yml`)와 이 저장소의 검증 |
+| `workflow-templates/` | 호출하는 저장소가 복사해 쓰는 시작 워크플로 |
+| `examples/` | 스택별 프로젝트 계약(`.ci/project.yml`) 예시 |
+| `scripts/` | 검사 실행, 계약 읽기, 번역 리소스 검사, 의존성 감사, Godot 설치·export, 결과 기록 |
+| `toolchain/` | Godot 엔진과 export 템플릿의 체크섬, 감사 도구 고정값 |
+| `tests/` | 보조 스크립트 테스트 |
 
-- Supported locales: exactly `ko`, `ja`, `en`, explicit base and fallback; both must exist.
-- ARB: duplicate JSON keys, locale, full matching keys, metadata/placeholder consistency;
-  recursive named/simple ICU, plural, select and selectordinal parsing with `other`.
-  Date/number skeletons and ICU apostrophe escaping fail explicitly until covered by a dedicated adapter.
-- Godot CSV: `keys,ko,ja,en` header (column order may vary), strict rows, duplicate/missing keys,
-  nonempty values and named `{placeholders}`.
-- PO: Language metadata, duplicate entries, matching keys and named placeholders;
-  fuzzy/context/plural entries require an adapter and fail explicitly.
-- Web: per-locale strict JSON dictionaries exported from actual source before validation.
-  JavaScript source is **not** regex-parsed or executed by the generic parser. The website needs
-  its own tested exporter and a reviewed missing-key migration. Keep its Korean legal fallback.
+## 쓰는 법
 
-These are structural checks; they do not review translation wording or rewrite fallback policy.
-WSDS (`design-system`) remains the owner of common glossary and i18n policy.
+호출하는 저장소는 `.ci/project.yml`에 스택, 검사 명령, 번역 리소스, 의존성 잠금 파일을 선언하고, `workflow-templates/`의 시작 워크플로로 재사용 워크플로를 부른다. 워크플로의 `uses`와 `automation-ref`에는 실제로 검증한 같은 커밋을 적는다.
 
-## Security and costs
+- 계약 항목과 스택별 필수 검사: [Contract and profiles](docs/contract-and-profiles.md)
+- 도입 순서와 정적 사이트 산출물 전달: [Publish and adopt](docs/adoption.md)
+- 지원하는 번역 리소스 형식: [Locale format support](docs/locale-formats.md)
 
-- Actions are full-SHA pinned; permissions `contents: read`; no inherited secrets or publication credentials.
-- All caller code is ordinary untrusted PR code. Never elevate it to `pull_request_target`.
-- OSV queries all resolved registry packages in supported pub/npm/flattened exact PyPI locks;
-  advisory findings, malformed responses and service/network failures fail CI. No allowlist/ignore bypass.
-- Git Pub dependencies must have a full resolved commit; OSV does not cover private Git code.
-  Their review/auth must be handled separately before adopting Kanji. Local/path packages are rejected.
-- `format: none` checks for requirements/addons in current Godot/Python profiles, but does not claim
-  generic source-level vulnerability coverage. Godot addons need their own inventory adapter.
-- Single Linux job per profile, timeouts 10–25 minutes, Flutter SDK cache, npm cache keyed by lockfile,
-  result/build artifacts retained 3 days. No cron, whole-engine matrices or store uploads.
-- Summary records actual job status even on failure. Required commands keep their original exit code.
-  Callers must preserve branch-protection check names and gate deployments on the full verification job.
+재사용 워크플로는 배포하지 않는다. 배포와 그 권한은 호출하는 저장소에 둔다.
 
-## Publish and adopt
-
-1. Review the foundation PR in this repository.
-2. Run `validate-workflows.yml` on that PR. This checks helpers, fixtures and YAML, **not platform builds**.
-3. Review callers' existing tests, source pins, locale resources and export/build settings first.
-4. After review, use the tested destination commit in both starter `uses: ...@SHA` and
-   `with.automation-ref: SHA`. `REPLACE_WITH_TESTED_HUB_SHA` is intentionally not runnable.
-   Test a real caller on that SHA before broadly adopting or tagging a release.
-5. Private caller access and cross-repository dependency credentials need separate verification.
-   Public website callers cannot use a private common workflow repository.
-6. Preserve existing `check`/`verify` protection checks with stable aggregator jobs where necessary.
-   The reusable job's nested name may differ. Keep website Pages upload/deploy gated in the caller;
-   this foundation never deploys Pages. Do not replace its workflow blindly.
-
-The workflow and helper SHA inputs must match. A reusable workflow's relative paths
-refer to the caller checkout, so helpers are explicitly checked out separately under `automation/`;
-the caller is under `project/`. Product format/lint globs cannot accidentally include helper code.
-
-### Static-site artifact handoff
-
-The web contract's `output` (default `docs`) must stay inside the project and cannot
-be the checkout root. After all checks, locale validation and advisory auditing succeed,
-the web workflow validates a nonempty index and rejects symlinks/Git metadata before
-uploading `verified-static-site` (including `.nojekyll`, retention 3 days).
-The caller can download this artifact in its gated main-only deployment job and pass it
-to upload-pages-artifact/deploy-pages. The reusable workflow does not publish Pages,
-request Pages permissions or rebuild the site after verification. Keep a stable `verify`
-gate and require that gate before deployment. Existing partial localization needs an
-explicit caller inventory; checking exported dictionaries does not certify full page coverage.
-
-## Local validation
+## 검사
 
 ```sh
 python -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
-.venv/bin/ruff check .
-.venv/bin/python -m unittest discover -s tests -v
-.venv/bin/python scripts/validate_workflows.py
-bash scripts/install_actionlint.sh /tmp/studio-actionlint
-/tmp/studio-actionlint/actionlint -shellcheck= .github/workflows/*.yml workflow-templates/*.yml
+.venv/bin/ruff check .                               # 린트
+.venv/bin/python -m unittest discover -s tests -v    # 보조 스크립트 테스트
+.venv/bin/python scripts/validate_workflows.py       # 액션 고정, 권한, 시작 워크플로 메타데이터
 ```
 
-If a development network blocks `api.osv.dev`, that is a failed local live
-audit, not a clean dependency result; the GitHub Actions audit must pass before merge.
-Never replace that audit with mocks in production. Unit tests deliberately mock clean,
-vulnerable, partial and unavailable API results to test failure handling.
+Windows에서는 `.venv/Scripts/`의 실행 파일을 쓰고 Git Bash를 `PATH`에 둔다. 심볼릭 링크를 만드는 테스트는 그 권한이 있어야 돈다. actionlint 실행과 그 밖의 조건은 [Local validation](docs/local-validation.md)에 있다. 이 검사는 스크립트와 워크플로 문법만 확인하며, 플랫폼 빌드는 실제 호출 저장소에서 확인한다.
 
-### Native Windows local tests
+## 문서
 
-Run the suite with Git Bash available on PATH because the command-runner tests invoke
-`bash`. Use the Windows virtual environment executables (`.venv/Scripts/python.exe`
-and `.venv/Scripts/ruff.exe`) instead of the Unix `.venv/bin/` paths above.
-
-The security tests create real file and directory symbolic links to temporary targets.
-Windows requires Developer Mode or the symbolic-link privilege/an elevated process.
-A missing capability produces WinError 1314 during fixture creation; it is an
-infrastructure error, not a clean security result. Obtain OWNER approval before
-changing system settings. Do not replace links with copies or skip these tests to
-report success. The tests do not enable Developer Mode or alter permissions themselves.
-
-Official Python reference: https://docs.python.org/3/library/os.html#os.symlink
+- [Contract and profiles](docs/contract-and-profiles.md): 프로젝트 계약, 스택별 검사와 빌드, 지원하지 않는 범위
+- [Locale format support](docs/locale-formats.md): ARB, Godot CSV, PO, 웹 JSON 검사 규칙
+- [Security and costs](docs/security-and-costs.md): 권한, 의존성 감사, 실행 비용 제한
+- [Publish and adopt](docs/adoption.md): 도입 절차
+- [Local validation](docs/local-validation.md): 로컬 검증과 Windows에서의 주의점
+- [Node.js 보안 패치 확인](docs/security-node-20261113.md)
+- [AI 협업](docs/ai-collaboration.md) · [작업 규칙](AGENTS.md)
+- [README에서 옮긴 기록](docs/readme-history.md)
