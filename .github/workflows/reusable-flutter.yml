@@ -68,6 +68,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+      # Project gradle.properties may ask for more heap than a 7 GB runner has; user-level properties win.
+      - name: Fit Gradle to the runner
+        if: steps.project.outputs.build == 'android-debug'
+        run: |
+          mkdir -p "$HOME/.gradle"
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g' 'org.gradle.parallel=true' >> "$HOME/.gradle/gradle.properties"
       - name: Frozen dependency install
         working-directory: ${{ steps.project.outputs.work }}
         env:
@@ -91,7 +98,8 @@ jobs:
       - name: Build unsigned debug APK
         if: steps.project.outputs.build == 'android-debug'
         working-directory: ${{ steps.project.outputs.work }}
-        run: flutter build apk --debug --no-pub
+        # One ABI is enough to prove the Android build; the debug APK is not shipped.
+        run: flutter build apk --debug --no-pub --target-platform android-arm64
       - name: Record actual result
         if: always()
         env:
