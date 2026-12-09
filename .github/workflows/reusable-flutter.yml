@@ -11,6 +11,10 @@ on:
         description: Project contract relative to caller repository
         type: string
         default: .ci/project.yml
+    secrets:
+      flutter-shared-deploy-key:
+        description: Optional read-only deploy key for flutter-shared, used only by the dependency install step
+        required: false
 
 permissions:
   contents: read
@@ -47,19 +51,35 @@ jobs:
       - name: Validate project contract
         id: project
         run: python "$STUDIO_HELPERS/scripts/ci.py" preflight --root project --config "$STUDIO_CONFIG" --stack "$STUDIO_flutter"
-      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
+      # The NDK and Gradle caches can fill the hosted runner. Drop toolchains this job never uses.
+      - name: Free disk space for the Android build
+        if: steps.project.outputs.build == 'android-debug' && runner.environment == 'github-hosted'
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           flutter-version: ${{ steps.project.outputs.sdk }}
           channel: stable
           cache: true
-      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         if: steps.project.outputs.build == 'android-debug'
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+      # Project gradle.properties may ask for more heap than a 7 GB runner has; user-level properties win.
+      - name: Fit Gradle to the runner
+        if: steps.project.outputs.build == 'android-debug'
+        run: |
+          mkdir -p "$HOME/.gradle"
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g' 'org.gradle.parallel=true' >> "$HOME/.gradle/gradle.properties"
       - name: Frozen dependency install
         working-directory: ${{ steps.project.outputs.work }}
-        run: flutter pub get --enforce-lockfile
+        env:
+          FLUTTER_SHARED_DEPLOY_KEY: ${{ secrets.flutter-shared-deploy-key }}
+        run: bash "$STUDIO_HELPERS/scripts/pub_get.sh"
       - name: Check Dart formatting
         working-directory: ${{ steps.project.outputs.work }}
         run: dart format --output=none --set-exit-if-changed .
@@ -78,7 +98,8 @@ jobs:
       - name: Build unsigned debug APK
         if: steps.project.outputs.build == 'android-debug'
         working-directory: ${{ steps.project.outputs.work }}
-        run: flutter build apk --debug --no-pub
+        # One ABI is enough to prove the Android build; the debug APK is not shipped.
+        run: flutter build apk --debug --no-pub --target-platform android-arm64
       - name: Record actual result
         if: always()
         env:
@@ -86,7 +107,7 @@ jobs:
         run: python "$STUDIO_HELPERS/scripts/record_result.py"
       - name: Keep build and validation results
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: flutter-ci-${{ github.run_attempt }}
           path: |

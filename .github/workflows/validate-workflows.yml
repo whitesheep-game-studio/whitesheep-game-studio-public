@@ -32,7 +32,7 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python scripts/validate_workflows.py
       - name: Check shell syntax
-        run: bash -n scripts/install_godot.sh scripts/install_actionlint.sh
+        run: bash -n scripts/install_godot.sh scripts/install_actionlint.sh scripts/pub_get.sh
       - name: Validate GitHub Actions syntax
         run: |
           bash scripts/install_actionlint.sh "$RUNNER_TEMP/actionlint"
