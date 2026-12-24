@@ -24,6 +24,8 @@ WhiteSheep Game Studio의 공통 CI 기반이다. Flutter, Godot, 정적 웹, Py
 | `toolchain/` | Godot 엔진과 export 템플릿의 체크섬, 감사 도구 고정값 |
 | `tests/` | 보조 스크립트 테스트 |
 
+웹 검사에서 사용하는 Node.js 버전은 [웹 워크플로](.github/workflows/reusable-web.yml)의 `actions/setup-node` 단계에서 확인한다.
+
 ## 쓰는 법
 
 호출하는 저장소는 `.ci/project.yml`에 스택, 검사 명령, 번역 리소스, 의존성 잠금 파일을 선언하고, `workflow-templates/`의 시작 워크플로로 재사용 워크플로를 부른다. 워크플로의 `uses`와 `automation-ref`에는 실제로 검증한 같은 커밋을 적는다.
